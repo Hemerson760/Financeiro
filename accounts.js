@@ -1,5 +1,5 @@
 /**
- * accounts.js — versão async para Firebase
+ * accounts.js — versão async para Firebase (corrigido)
  */
 const Accounts = (() => {
   function _fmt(v){return 'R$ '+Number(v||0).toLocaleString('pt-BR',{minimumFractionDigits:2});}
@@ -41,18 +41,39 @@ const Accounts = (() => {
     container.innerHTML=rows.join('');
   }
 
-  async function openModal(id=null) {
-    const acc=id?await Storage.getAccountById(id):null;
+  // ── CORREÇÃO: openModal agora usa getElementById corretamente ─────────────
+  async function openModal(id) {
+    const acc = (id && id !== 'null' && id !== '') ? await Storage.getAccountById(id) : null;
     const modal=document.getElementById('modal-overlay');
     modal.innerHTML=`<div class="modal">
-      <div class="modal-header"><h2>${acc?'Editar Conta':'Nova Conta'}</h2><button class="modal-close" onclick="App.closeModal()">✕</button></div>
-      <div class="modal-body">
-        <div class="form-group"><label>Nome da Conta *</label><input id="acc-name" type="text" class="input" value="${acc?acc.name:''}" placeholder="Ex: Hemerson"></div>
-        <div class="form-group"><label>Responsável *</label><input id="acc-owner" type="text" class="input" value="${acc?acc.owner:''}" placeholder="Nome do responsável"></div>
-        <div class="form-group"><label>Descrição</label><input id="acc-desc" type="text" class="input" value="${acc?(acc.description||''):''}" placeholder="Opcional"></div>
-        <div class="form-group"><label>Saldo Inicial *</label><input id="acc-balance" type="number" class="input" step="0.01" value="${acc?acc.initialBalance:''}" placeholder="0,00" ${acc?'readonly':''}>${acc?'<small class="form-hint">O saldo inicial não pode ser alterado.</small>':''}</div>
+      <div class="modal-header">
+        <h2>${acc?'Editar Conta':'Nova Conta'}</h2>
+        <button class="modal-close" onclick="App.closeModal()">✕</button>
       </div>
-      <div class="modal-footer"><button class="btn btn-ghost" onclick="App.closeModal()">Cancelar</button><button class="btn btn-primary" onclick="Accounts.save('${acc?acc.id:''}')">Salvar</button></div>
+      <div class="modal-body">
+        <div class="form-group">
+          <label>Nome da Conta *</label>
+          <input id="acc-name" type="text" class="input" value="${acc?acc.name:''}" placeholder="Ex: Hemerson">
+        </div>
+        <div class="form-group">
+          <label>Responsável *</label>
+          <input id="acc-owner" type="text" class="input" value="${acc?acc.owner:''}" placeholder="Nome do responsável">
+        </div>
+        <div class="form-group">
+          <label>Descrição</label>
+          <input id="acc-desc" type="text" class="input" value="${acc?(acc.description||''):''}" placeholder="Opcional">
+        </div>
+        <div class="form-group">
+          <label>Saldo Inicial</label>
+          <input id="acc-balance" type="number" class="input" step="0.01"
+            value="${acc?acc.initialBalance:''}" placeholder="0,00" ${acc?'readonly':''}>
+          ${acc?'<small class="form-hint">Para ajustar o saldo, registre uma movimentação de entrada ou saída.</small>':''}
+        </div>
+      </div>
+      <div class="modal-footer">
+        <button class="btn btn-ghost" onclick="App.closeModal()">Cancelar</button>
+        <button class="btn btn-primary" onclick="Accounts.save('${acc?acc.id:''}')">Salvar</button>
+      </div>
     </div>`;
     modal.classList.remove('hidden');
   }
@@ -61,12 +82,19 @@ const Accounts = (() => {
     const name=document.getElementById('acc-name').value.trim();
     const owner=document.getElementById('acc-owner').value.trim();
     const desc=document.getElementById('acc-desc').value.trim();
-    const balance=parseFloat(document.getElementById('acc-balance').value);
-    if(!name||!owner)return App.toast('Preencha os campos obrigatórios.','error');
-    if(!id&&isNaN(balance))return App.toast('Informe o saldo inicial.','error');
-    if(id){await Storage.saveAccount({id,name,owner,description:desc});}
-    else{await Storage.saveAccount({name,owner,description:desc,initialBalance:balance});}
-    App.closeModal(); App.toast('Conta salva!','success'); await render(); await Dashboard.render();
+    const balanceEl=document.getElementById('acc-balance');
+    const balance=parseFloat(balanceEl.value);
+    if(!name||!owner)return App.toast('Preencha nome e responsável.','error');
+    if((!id||id==='')&&isNaN(balance))return App.toast('Informe o saldo inicial.','error');
+    if(id&&id!==''){
+      await Storage.saveAccount({id,name,owner,description:desc});
+    } else {
+      await Storage.saveAccount({name,owner,description:desc,initialBalance:balance});
+    }
+    App.closeModal();
+    App.toast('Conta salva com sucesso!','success');
+    await render();
+    await Dashboard.render();
   }
 
   async function archive(id){await Storage.archiveAccount(id);App.toast('Conta arquivada.','info');await render();await Dashboard.render();}
@@ -77,8 +105,14 @@ const Accounts = (() => {
     const modal=document.getElementById('modal-overlay');
     modal.innerHTML=`<div class="modal modal-sm">
       <div class="modal-header"><h2>Excluir Conta</h2><button class="modal-close" onclick="App.closeModal()">✕</button></div>
-      <div class="modal-body"><p>Tem certeza que deseja excluir a conta <strong>${acc.name}</strong>?</p><p class="text-danger">Esta ação removerá também todas as transações e empréstimos associados.</p></div>
-      <div class="modal-footer"><button class="btn btn-ghost" onclick="App.closeModal()">Cancelar</button><button class="btn btn-danger" onclick="Accounts.remove('${id}')">Excluir</button></div>
+      <div class="modal-body">
+        <p>Tem certeza que deseja excluir a conta <strong>${acc.name}</strong>?</p>
+        <p class="text-danger">Esta ação removerá também todas as transações e empréstimos associados.</p>
+      </div>
+      <div class="modal-footer">
+        <button class="btn btn-ghost" onclick="App.closeModal()">Cancelar</button>
+        <button class="btn btn-danger" onclick="Accounts.remove('${id}')">Excluir</button>
+      </div>
     </div>`;
     modal.classList.remove('hidden');
   }
