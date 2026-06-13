@@ -1,0 +1,256 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Controle Financeiro</title>
+  <link rel="stylesheet" href="style.css">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+
+  <!-- Firebase compat (funciona sem módulos ES) -->
+  <script src="https://www.gstatic.com/firebasejs/9.23.0/firebase-app-compat.js"></script>
+  <script src="https://www.gstatic.com/firebasejs/9.23.0/firebase-firestore-compat.js"></script>
+
+  <!-- Chart.js -->
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.3/dist/chart.umd.min.js"></script>
+  <!-- SheetJS -->
+  <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
+  <!-- jsPDF -->
+  <script src="https://cdn.jsdelivr.net/npm/jspdf@2.5.1/dist/jspdf.umd.min.js"></script>
+
+  <!-- Inicializa o Firebase ANTES de qualquer outro script -->
+  <script>
+    const firebaseConfig = {
+      apiKey:            "AIzaSyBsJD1t1zYnBEdKhz2cYlyDT8pyM1keJzE",
+      authDomain:        "financeiro-70b76.firebaseapp.com",
+      projectId:         "financeiro-70b76",
+      storageBucket:     "financeiro-70b76.firebasestorage.app",
+      messagingSenderId: "725741860360",
+      appId:             "1:725741860360:web:9f067b1a430fdf615383bd"
+    };
+    firebase.initializeApp(firebaseConfig);
+  </script>
+
+  <style>
+    /* loading overlay */
+    #loading-overlay {
+      position: fixed; inset: 0;
+      background: rgba(15,23,42,.92);
+      z-index: 9999;
+      display: flex; align-items: center; justify-content: center;
+      flex-direction: column; gap: 16px;
+    }
+    #loading-overlay.hidden { display: none !important; }
+    .loading-spinner {
+      width: 52px; height: 52px;
+      border: 4px solid rgba(255,255,255,.15);
+      border-top-color: #2563EB;
+      border-radius: 50%;
+      animation: spin .8s linear infinite;
+    }
+    @keyframes spin { to { transform: rotate(360deg); } }
+    .loading-txt { color: #94A3B8; font-family: Inter,sans-serif; font-size: 14px; }
+    .loading-logo { font-size: 36px; }
+  </style>
+</head>
+<body>
+
+<!-- Loading enquanto conecta ao Firebase -->
+<div id="loading-overlay">
+  <div class="loading-logo">💰</div>
+  <div class="loading-spinner"></div>
+  <p class="loading-txt" id="loading-msg">Conectando ao banco de dados...</p>
+</div>
+
+<!-- ═══ SIDEBAR ═══════════════════════════════════════════════════════════ -->
+<aside id="sidebar">
+  <div class="sidebar-logo">
+    <div class="sidebar-logo-icon">💰</div>
+    <span class="sidebar-logo-text">FinControl</span>
+  </div>
+  <nav class="nav-section">
+    <div class="nav-section-label">Principal</div>
+    <div class="nav-item active" data-page="dashboard"><span class="nav-icon">📊</span><span class="nav-label">Dashboard</span></div>
+    <div class="nav-item" data-page="accounts"><span class="nav-icon">🏦</span><span class="nav-label">Contas</span></div>
+    <div class="nav-item" data-page="transactions"><span class="nav-icon">💸</span><span class="nav-label">Movimentações</span></div>
+    <div class="nav-item" data-page="loans"><span class="nav-icon">🔄</span><span class="nav-label">Empréstimos</span></div>
+    <div class="nav-section-label" style="margin-top:8px">Análise</div>
+    <div class="nav-item" data-page="timeline"><span class="nav-icon">📅</span><span class="nav-label">Linha do Tempo</span></div>
+    <div class="nav-item" data-page="reports"><span class="nav-icon">📈</span><span class="nav-label">Relatórios</span></div>
+    <div class="nav-item" data-page="export"><span class="nav-icon">📤</span><span class="nav-label">Exportar / Backup</span></div>
+  </nav>
+  <div class="sidebar-footer">
+    <span style="font-size:20px">☁️</span>
+    <span class="sidebar-footer-text" style="font-size:12px;color:#64748B;">Dados na nuvem · Firebase</span>
+  </div>
+</aside>
+
+<div id="sidebar-overlay" onclick="App.toggleSidebar();this.classList.remove('visible')"></div>
+
+<!-- ═══ MAIN ══════════════════════════════════════════════════════════════ -->
+<div id="main-content">
+  <header id="topbar">
+    <div class="topbar-left">
+      <button id="hamburger" onclick="App.toggleSidebar();document.getElementById('sidebar-overlay').classList.toggle('visible')">☰</button>
+      <span id="page-title">Dashboard</span>
+    </div>
+    <div class="topbar-right">
+      <button class="btn btn-ghost btn-sm" id="theme-toggle" onclick="App.toggleTheme()">🌙</button>
+    </div>
+  </header>
+
+  <!-- DASHBOARD -->
+  <main id="page-dashboard" class="page">
+    <div class="page-header">
+      <h1>Dashboard</h1>
+      <button class="btn btn-primary" onclick="Transactions.openModal()">+ Nova Movimentação</button>
+    </div>
+    <div class="kpi-grid">
+      <div class="kpi-card"><div class="kpi-icon">💰</div><div class="kpi-label">Saldo Total</div><div class="kpi-value text-success" id="kpi-balance">—</div></div>
+      <div class="kpi-card"><div class="kpi-icon">🏦</div><div class="kpi-label">Contas Ativas</div><div class="kpi-value" id="kpi-accounts">—</div></div>
+      <div class="kpi-card"><div class="kpi-icon">🔄</div><div class="kpi-label">Total Emprestado</div><div class="kpi-value text-warning" id="kpi-lent">—</div></div>
+      <div class="kpi-card"><div class="kpi-icon">📬</div><div class="kpi-label">A Receber</div><div class="kpi-value text-primary" id="kpi-pending-val">—</div></div>
+      <div class="kpi-card"><div class="kpi-icon">⏳</div><div class="kpi-label">Parcelas Pendentes</div><div class="kpi-value" id="kpi-pending-count">—</div></div>
+      <div class="kpi-card"><div class="kpi-icon">🚨</div><div class="kpi-label">Parcelas Atrasadas</div><div class="kpi-value text-danger" id="kpi-overdue">—</div></div>
+      <div class="kpi-card"><div class="kpi-icon">✅</div><div class="kpi-label">Valor Recuperado</div><div class="kpi-value text-success" id="kpi-recovered">—</div></div>
+    </div>
+    <div class="charts-grid">
+      <div class="chart-card"><h3>Saldo por Conta</h3><div class="chart-wrap"><canvas id="chart-balance"></canvas></div></div>
+      <div class="chart-card"><h3>Evolução Mensal</h3><div class="chart-wrap"><canvas id="chart-monthly"></canvas></div></div>
+      <div class="chart-card"><h3>Emprestado vs Recuperado</h3><div class="chart-wrap"><canvas id="chart-lent-recovered"></canvas></div></div>
+      <div class="chart-card"><h3>Status das Parcelas</h3><div class="chart-wrap"><canvas id="chart-installments"></canvas></div></div>
+    </div>
+    <div class="card">
+      <div class="page-header" style="margin-bottom:12px"><h2 style="font-size:15px;font-weight:700;">🔔 Alertas de Parcelas</h2></div>
+      <div id="alerts-list"><p class="empty-state">Carregando alertas...</p></div>
+    </div>
+  </main>
+
+  <!-- CONTAS -->
+  <main id="page-accounts" class="page hidden">
+    <div class="page-header">
+      <h1>Contas</h1>
+      <button class="btn btn-primary" onclick="Accounts.openModal()">+ Nova Conta</button>
+    </div>
+    <div class="accounts-grid" id="accounts-list"><p class="empty-state">Carregando...</p></div>
+  </main>
+
+  <!-- MOVIMENTAÇÕES -->
+  <main id="page-transactions" class="page hidden">
+    <div class="page-header">
+      <h1>Movimentações</h1>
+      <button class="btn btn-primary" onclick="Transactions.openModal()">+ Nova Movimentação</button>
+    </div>
+    <div class="filters-bar">
+      <div class="filter-group"><label>Conta</label><select id="filter-tx-account" class="input" style="min-width:140px" onchange="Transactions.render()"><option value="">Todas</option></select></div>
+      <div class="filter-group"><label>Tipo</label><select id="filter-tx-type" class="input" style="min-width:140px" onchange="Transactions.render()"><option value="">Todos</option><option value="income">Entrada</option><option value="expense">Saída</option><option value="loan">Retirada c/ Dev.</option></select></div>
+      <div class="filter-group"><label>De</label><input type="date" id="filter-tx-from" class="input" onchange="Transactions.render()"></div>
+      <div class="filter-group"><label>Até</label><input type="date" id="filter-tx-to" class="input" onchange="Transactions.render()"></div>
+      <div class="filter-group"><label>Busca</label><input type="text" id="filter-tx-search" class="input" placeholder="Motivo, quem..." oninput="Transactions.render()"></div>
+    </div>
+    <div class="card table-wrap"><div id="transactions-list"><p class="empty-state">Carregando...</p></div></div>
+  </main>
+
+  <!-- EMPRÉSTIMOS -->
+  <main id="page-loans" class="page hidden">
+    <div class="page-header">
+      <h1>Empréstimos &amp; Devoluções</h1>
+      <button class="btn btn-primary" onclick="Transactions.openModal()">+ Nova Retirada</button>
+    </div>
+    <div class="filters-bar">
+      <div class="filter-group"><label>Conta</label><select id="filter-loan-account" class="input" style="min-width:140px" onchange="Transactions.renderLoans()"><option value="">Todas</option></select></div>
+      <div class="filter-group"><label>Status</label><select id="filter-loan-status" class="input" style="min-width:140px" onchange="Transactions.renderLoans()"><option value="">Todos</option><option value="open">Em aberto</option><option value="overdue">Atrasado</option><option value="done">Quitado</option></select></div>
+    </div>
+    <div id="loans-list"><p class="empty-state">Carregando...</p></div>
+  </main>
+
+  <!-- LINHA DO TEMPO -->
+  <main id="page-timeline" class="page hidden">
+    <div class="page-header"><h1>Linha do Tempo</h1></div>
+    <div class="filters-bar">
+      <div class="filter-group"><label>Conta</label><select id="filter-tl-account" class="input" style="min-width:140px" onchange="Transactions.renderTimeline()"><option value="">Todas</option></select></div>
+      <div class="filter-group"><label>De</label><input type="date" id="filter-tl-from" class="input" onchange="Transactions.renderTimeline()"></div>
+      <div class="filter-group"><label>Até</label><input type="date" id="filter-tl-to" class="input" onchange="Transactions.renderTimeline()"></div>
+      <div class="filter-group"><label>Busca</label><input type="text" id="filter-tl-search" class="input" placeholder="Motivo, quem..." oninput="Transactions.renderTimeline()"></div>
+    </div>
+    <div id="timeline-list"><p class="empty-state">Carregando...</p></div>
+  </main>
+
+  <!-- RELATÓRIOS -->
+  <main id="page-reports" class="page hidden">
+    <div class="page-header"><h1>Relatórios</h1><button class="btn btn-primary" onclick="Reports.generate()">🔄 Atualizar</button></div>
+    <div class="filters-bar">
+      <div class="filter-group"><label>Conta</label><select id="report-account" class="input" style="min-width:140px" onchange="Reports.generate()"><option value="">Todas</option></select></div>
+      <div class="filter-group"><label>Tipo</label><select id="report-type" class="input" style="min-width:140px" onchange="Reports.generate()"><option value="">Todos</option><option value="income">Entrada</option><option value="expense">Saída</option><option value="loan">Retirada c/ Dev.</option></select></div>
+      <div class="filter-group"><label>De</label><input type="date" id="report-from" class="input" onchange="Reports.generate()"></div>
+      <div class="filter-group"><label>Até</label><input type="date" id="report-to" class="input" onchange="Reports.generate()"></div>
+    </div>
+    <div class="kpi-grid" id="report-kpis" style="margin-bottom:20px"></div>
+    <div class="card" style="margin-bottom:20px"><h3 style="font-size:13px;font-weight:700;color:var(--text-2);text-transform:uppercase;letter-spacing:.05em;margin-bottom:12px">Visão Geral</h3><div class="chart-wrap"><canvas id="chart-report"></canvas></div></div>
+    <div class="report-section"><h2>Saldo por Conta</h2><div class="table-wrap card" id="report-balance-table"></div></div>
+    <div class="report-section"><h2>Movimentações no Período</h2><div class="table-wrap card" id="report-tx-table"></div></div>
+  </main>
+
+  <!-- EXPORTAR -->
+  <main id="page-export" class="page hidden">
+    <div class="page-header"><h1>Exportar &amp; Backup</h1></div>
+    <div class="export-grid">
+      <div class="export-card"><div class="export-card-icon">📊</div><h3>Exportar Excel</h3><p>Planilha XLSX com contas, movimentações, empréstimos e parcelas.</p><button class="btn btn-primary" onclick="Export.toExcel()">Baixar Excel</button></div>
+      <div class="export-card"><div class="export-card-icon">📄</div><h3>Exportar PDF</h3><p>Relatório em PDF com resumo financeiro e parcelas atrasadas.</p><button class="btn btn-primary" onclick="Export.toPDF()">Baixar PDF</button></div>
+      <div class="export-card"><div class="export-card-icon">💾</div><h3>Backup JSON</h3><p>Exporta todo o banco de dados para um arquivo seguro.</p><button class="btn btn-success" onclick="Export.backupJSON()">Fazer Backup</button></div>
+      <div class="export-card"><div class="export-card-icon">♻️</div><h3>Restaurar Backup</h3><p>Importa um arquivo JSON. Os dados serão mesclados.</p><button class="btn btn-ghost" onclick="Export.restoreJSON()">Restaurar</button></div>
+    </div>
+    <div class="card" style="margin-top:24px;padding:20px">
+      <h2 style="font-size:15px;font-weight:700;margin-bottom:10px">☁️ Sobre o armazenamento</h2>
+      <p style="color:var(--text-2);font-size:14px;line-height:1.7">Os dados estão no <strong>Firebase (Google)</strong>, na nuvem. Acesse de qualquer dispositivo com o mesmo link — PC, tablet ou celular.</p>
+    </div>
+  </main>
+</div>
+
+<div id="modal-overlay" class="hidden"></div>
+<div id="toast-container"></div>
+
+<!-- Scripts do sistema -->
+<script src="storage.js"></script>
+<script src="dashboard.js"></script>
+<script src="accounts.js"></script>
+<script src="transactions.js"></script>
+<script src="reports.js"></script>
+<script src="export.js"></script>
+<script src="app.js"></script>
+
+<!-- Bootstrap assíncrono -->
+<script>
+  // aguarda DOM e scripts carregados, depois inicia
+  window.addEventListener('load', async () => {
+    const msg = document.getElementById('loading-msg');
+    try {
+      msg.textContent = 'Inicializando dados...';
+      await Storage.init();
+      msg.textContent = 'Carregando interface...';
+      await App.init();
+      document.getElementById('loading-overlay').classList.add('hidden');
+    } catch (err) {
+      console.error(err);
+      msg.textContent = '❌ Erro: ' + err.message + ' — verifique o console (F12)';
+    }
+  });
+
+  // atualiza título da página
+  const _titles = {
+    dashboard:'Dashboard', accounts:'Contas', transactions:'Movimentações',
+    loans:'Empréstimos', timeline:'Linha do Tempo', reports:'Relatórios',
+    export:'Exportar & Backup'
+  };
+  new MutationObserver(() => {
+    const a = document.querySelector('.nav-item.active');
+    if (a) {
+      const t = document.getElementById('page-title');
+      if (t && _titles[a.dataset.page]) t.textContent = _titles[a.dataset.page];
+    }
+  }).observe(document.body, { subtree: true, attributes: true, attributeFilter: ['class'] });
+</script>
+
+</body>
+</html>
