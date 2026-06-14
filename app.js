@@ -84,6 +84,15 @@ const App = (() => {
     _applyHideValuesIcon();
     await _rerenderCurrentPage();
     toast(Utils.isHidden() ? 'Valores ocultados.' : 'Valores visíveis.', 'info');
+
+    // remove qualquer foco/seleção residual que cause uma sobreposição cinza
+    // visual após o re-render da página
+    if (document.activeElement && document.activeElement.blur) {
+      document.activeElement.blur();
+    }
+    if (window.getSelection) {
+      window.getSelection().removeAllRanges();
+    }
   }
 
   /**

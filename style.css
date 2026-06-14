@@ -412,6 +412,9 @@ body.dark .badge-primary { background: rgba(37,99,235,.18);  color: #93C5FD; }
   transition: all var(--transition);
   white-space: nowrap;
   text-decoration: none;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-tap-highlight-color: transparent;
 }
 .btn:disabled { opacity: .5; cursor: not-allowed; }
 

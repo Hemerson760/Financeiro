@@ -3,7 +3,7 @@
  * Permite instalação como PWA e cache dos arquivos principais.
  */
 
-const CACHE_NAME = 'fincontrol-v6';
+const CACHE_NAME = 'fincontrol-v7';
 
 // arquivos que serão salvos no cache para funcionar offline
 const ASSETS = [
