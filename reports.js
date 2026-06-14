@@ -3,7 +3,7 @@
  */
 const Reports = (() => {
   let _reportChart = null;
-  function _fmt(v){return 'R$ '+Number(v||0).toLocaleString('pt-BR',{minimumFractionDigits:2});}
+  function _fmt(v){return Utils.fmtMoney(v);}
   function _fmtDate(d){if(!d)return '—';return new Date(d+'T00:00:00').toLocaleDateString('pt-BR');}
 
   async function render() {
@@ -13,10 +13,11 @@ const Reports = (() => {
 
   async function _populateFilters() {
     const sel=document.getElementById('report-account');
-    if(!sel||sel.dataset.populated)return;
-    const accounts=await Storage.getAccounts();
-    sel.innerHTML='<option value="">Todas as contas</option>'+accounts.map(a=>`<option value="${a.id}">${a.name}</option>`).join('');
-    sel.dataset.populated='1';
+    if(!sel)return;
+    const currentValue=sel.value;
+    const accounts=await Storage.getAccounts(true);
+    sel.innerHTML='<option value="">Todas as contas</option>'+accounts.map(a=>`<option value="${a.id}">${a.name}${!a.active?' (arquivada)':''}</option>`).join('');
+    if(currentValue && accounts.some(a=>a.id===currentValue)) sel.value=currentValue;
   }
 
   async function generate() {
@@ -79,7 +80,7 @@ const Reports = (() => {
     const isDark=document.body.classList.contains('dark');
     const textColor=isDark?'#E2E8F0':'#1E293B';
     const gridColor=isDark?'rgba(255,255,255,0.08)':'rgba(0,0,0,0.06)';
-    _reportChart=new Chart(ctx,{type:'bar',data:{labels:['Entradas','Saídas','Retiradas c/ Dev.','Recuperado','A Receber'],datasets:[{label:'R$',data:[income,expense,loan,recovered,pending],backgroundColor:['#10B98188','#EF444488','#F59E0B88','#2563EB88','#8B5CF688'],borderColor:['#10B981','#EF4444','#F59E0B','#2563EB','#8B5CF6'],borderWidth:2,borderRadius:6}]},options:{responsive:true,maintainAspectRatio:false,plugins:{legend:{display:false}},scales:{x:{ticks:{color:textColor},grid:{color:gridColor}},y:{ticks:{color:textColor,callback:v=>'R$'+v.toLocaleString('pt-BR')},grid:{color:gridColor}}}}});
+    _reportChart=new Chart(ctx,{type:'bar',data:{labels:['Entradas','Saídas','Retiradas c/ Dev.','Recuperado','A Receber'],datasets:[{label:'R$',data:[income,expense,loan,recovered,pending],backgroundColor:['#10B98188','#EF444488','#F59E0B88','#2563EB88','#8B5CF688'],borderColor:['#10B981','#EF4444','#F59E0B','#2563EB','#8B5CF6'],borderWidth:2,borderRadius:6}]},options:{responsive:true,maintainAspectRatio:false,plugins:{legend:{display:false}},scales:{x:{ticks:{color:textColor},grid:{color:gridColor}},y:{ticks:{color:textColor,callback:v=>Utils.fmtMoney(v)},grid:{color:gridColor}}}}});
   }
 
   return {render,generate};

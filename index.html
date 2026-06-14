@@ -86,6 +86,9 @@
     <div class="nav-item" data-page="timeline"><span class="nav-icon">📅</span><span class="nav-label">Linha do Tempo</span></div>
     <div class="nav-item" data-page="reports"><span class="nav-icon">📈</span><span class="nav-label">Relatórios</span></div>
     <div class="nav-item" data-page="export"><span class="nav-icon">📤</span><span class="nav-label">Exportar / Backup</span></div>
+    <div class="nav-section-label" style="margin-top:8px">Manutenção</div>
+    <div class="nav-item" data-page="audit"><span class="nav-icon">🧾</span><span class="nav-label">Auditoria &amp; Lixeira</span></div>
+    <div class="nav-item" data-page="tools"><span class="nav-icon">🛠️</span><span class="nav-label">Ferramentas</span></div>
   </nav>
   <div class="sidebar-footer">
     <span style="font-size:20px">☁️</span>
@@ -103,6 +106,7 @@
       <span id="page-title">Dashboard</span>
     </div>
     <div class="topbar-right">
+      <button class="btn btn-ghost btn-sm" id="hide-values-toggle" onclick="App.toggleHideValues()" title="Mostrar/ocultar valores (Ctrl+Shift+H)">👁️</button>
       <button class="btn btn-ghost btn-sm" id="theme-toggle" onclick="App.toggleTheme()">🌙</button>
     </div>
   </header>
@@ -156,6 +160,7 @@
       <div class="filter-group"><label>Até</label><input type="date" id="filter-tx-to" class="input" onchange="Transactions.render()"></div>
       <div class="filter-group"><label>Busca</label><input type="text" id="filter-tx-search" class="input" placeholder="Motivo, quem..." oninput="Transactions.render()"></div>
     </div>
+    <div id="transactions-summary"></div>
     <div class="card table-wrap"><div id="transactions-list"><p class="empty-state">Carregando...</p></div></div>
   </main>
 
@@ -168,6 +173,7 @@
     <div class="filters-bar">
       <div class="filter-group"><label>Conta</label><select id="filter-loan-account" class="input" style="min-width:140px" onchange="Transactions.renderLoans()"><option value="">Todas</option></select></div>
       <div class="filter-group"><label>Status</label><select id="filter-loan-status" class="input" style="min-width:140px" onchange="Transactions.renderLoans()"><option value="">Todos</option><option value="open">Em aberto</option><option value="overdue">Atrasado</option><option value="done">Quitado</option></select></div>
+      <div class="filter-group"><label>Quem realizou</label><select id="filter-loan-who" class="input" style="min-width:140px" onchange="Transactions.renderLoans()"><option value="">Todos</option></select></div>
     </div>
     <div id="loans-list"><p class="empty-state">Carregando...</p></div>
   </main>
@@ -213,18 +219,81 @@
       <p style="color:var(--text-2);font-size:14px;line-height:1.7">Os dados estão no <strong>Firebase (Google)</strong>, na nuvem. Acesse de qualquer dispositivo com o mesmo link — PC, tablet ou celular.</p>
     </div>
   </main>
+
+  <!-- AUDITORIA & LIXEIRA -->
+  <main id="page-audit" class="page hidden">
+    <div class="page-header"><h1>Auditoria &amp; Lixeira</h1></div>
+
+    <div class="report-section">
+      <h2>🗑️ Lixeira de Movimentações</h2>
+      <div id="trash-list"><p class="empty-state">Carregando...</p></div>
+    </div>
+
+    <div class="report-section">
+      <h2>🧾 Log de Auditoria</h2>
+      <div class="filters-bar">
+        <div class="filter-group"><label>Ação</label><select id="filter-audit-action" class="input" style="min-width:140px" onchange="Audit.render()">
+          <option value="">Todas</option>
+          <option value="create">Criação</option>
+          <option value="update">Edição</option>
+          <option value="delete">Exclusão</option>
+          <option value="payment">Pagamento</option>
+          <option value="convert">Conversão</option>
+        </select></div>
+        <div class="filter-group"><label>Tipo de Registro</label><select id="filter-audit-entity" class="input" style="min-width:140px" onchange="Audit.render()">
+          <option value="">Todos</option>
+          <option value="account">Conta</option>
+          <option value="transaction">Movimentação</option>
+          <option value="loan">Empréstimo</option>
+          <option value="installment">Parcela</option>
+        </select></div>
+      </div>
+      <div id="audit-log-list"><p class="empty-state">Carregando...</p></div>
+    </div>
+  </main>
+
+  <!-- FERRAMENTAS -->
+  <main id="page-tools" class="page hidden">
+    <div class="page-header">
+      <h1>Ferramentas de Manutenção</h1>
+      <button class="btn btn-primary" onclick="Tools.runAll()">🔄 Executar Todas as Verificações</button>
+    </div>
+
+    <div class="report-section">
+      <h2>✅ Validação de Integridade</h2>
+      <p style="color:var(--text-2);font-size:13px;margin-bottom:10px">Verifica saldos, empréstimos, parcelas e relacionamentos — sem alterar nada.</p>
+      <div id="tools-validation-result"><p class="empty-state">Clique em "Executar Todas as Verificações" para verificar.</p></div>
+    </div>
+
+    <div class="report-section">
+      <h2>🔁 Recalculador Geral</h2>
+      <p style="color:var(--text-2);font-size:13px;margin-bottom:10px">Recalcula o saldo de cada conta com base no histórico de movimentações (saldo inicial + entradas − saídas). Mostra a prévia antes de aplicar qualquer alteração.</p>
+      <div id="tools-recalc-result"><p class="empty-state">Clique em "Executar Todas as Verificações" para calcular.</p></div>
+      <button id="tools-recalc-apply" class="btn btn-success hidden" style="margin-top:10px" onclick="Tools.applyRecalculation()">Aplicar Correções de Saldo</button>
+    </div>
+
+    <div class="report-section">
+      <h2>🔗 Verificador de Registros Órfãos</h2>
+      <p style="color:var(--text-2);font-size:13px;margin-bottom:10px">Localiza empréstimos, movimentações e parcelas que referenciam registros inexistentes.</p>
+      <div id="tools-orphans-result"><p class="empty-state">Clique em "Executar Todas as Verificações" para verificar.</p></div>
+    </div>
+  </main>
 </div>
 
 <div id="modal-overlay" class="hidden"></div>
 <div id="toast-container"></div>
 
 <!-- Scripts do sistema -->
+<script src="utils.js"></script>
 <script src="storage.js"></script>
+<script src="virtualize.js"></script>
 <script src="dashboard.js"></script>
 <script src="accounts.js"></script>
 <script src="transactions.js"></script>
 <script src="reports.js"></script>
 <script src="export.js"></script>
+<script src="audit.js"></script>
+<script src="tools.js"></script>
 <script src="app.js"></script>
 
 <!-- Bootstrap assíncrono -->
@@ -248,7 +317,7 @@
   const _titles = {
     dashboard:'Dashboard', accounts:'Contas', transactions:'Movimentações',
     loans:'Empréstimos', timeline:'Linha do Tempo', reports:'Relatórios',
-    export:'Exportar & Backup'
+    export:'Exportar & Backup', audit:'Auditoria & Lixeira', tools:'Ferramentas'
   };
   new MutationObserver(() => {
     const a = document.querySelector('.nav-item.active');

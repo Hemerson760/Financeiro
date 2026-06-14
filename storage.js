@@ -61,7 +61,7 @@ const Storage = (() => {
   // ── CONTAS ────────────────────────────────────────────────────────────────
 
   async function getAccounts(includeArchived = false) {
-    const all = await _getAll('accounts');
+    const all = (await _getAll('accounts')).filter(a => !a.deletedAt);
     return includeArchived ? all : all.filter(a => a.active);
   }
 
@@ -99,7 +99,7 @@ const Storage = (() => {
   // ── TRANSAÇÕES ────────────────────────────────────────────────────────────
 
   async function getTransactions() {
-    return await _getAll('transactions');
+    return (await _getAll('transactions')).filter(t => !t.deletedAt);
   }
 
   async function getTransactionsByAccount(accountId) {
@@ -122,7 +122,7 @@ const Storage = (() => {
   // ── EMPRÉSTIMOS ───────────────────────────────────────────────────────────
 
   async function getLoans() {
-    return await _getAll('loans');
+    return (await _getAll('loans')).filter(l => !l.deletedAt);
   }
 
   async function getLoanById(id) {
@@ -153,7 +153,7 @@ const Storage = (() => {
   // ── PARCELAS ──────────────────────────────────────────────────────────────
 
   async function getInstallments() {
-    return await _getAll('installments');
+    return (await _getAll('installments')).filter(i => !i.deletedAt);
   }
 
   async function getInstallmentsByLoan(loanId) {
@@ -171,6 +171,10 @@ const Storage = (() => {
       if (!item.id) item.id = _uid();
       await _save('installments', item);
     }
+  }
+
+  async function deleteInstallment(id) {
+    await _delete('installments', id);
   }
 
   // ── CONFIGURAÇÕES ─────────────────────────────────────────────────────────
@@ -209,14 +213,74 @@ const Storage = (() => {
     }
   }
 
+  // ── AUDITORIA (Etapa 4 - item 10) ─────────────────────────────────────────
+  /**
+   * Registra uma entrada no log de auditoria.
+   * action: 'create' | 'update' | 'delete' | 'payment' | 'convert'
+   * entity: 'account' | 'transaction' | 'loan' | 'installment'
+   * before/after: objetos com o estado anterior/novo (podem ser null)
+   */
+  async function logAudit({ action, entity, entityId, before, after, description }) {
+    const entry = {
+      id: _uid(),
+      action, entity, entityId,
+      before: before || null,
+      after: after || null,
+      description: description || '',
+      timestamp: new Date().toISOString(),
+    };
+    await _save('audit', entry);
+    return entry;
+  }
+
+  /**
+   * Retorna o log de auditoria, mais recentes primeiro.
+   * limit: quantidade máxima de entradas (padrão 200, para não sobrecarregar a UI).
+   */
+  async function getAuditLog(limit = 200) {
+    const all = await _getAll('audit');
+    return all.sort((a,b)=>String(b.timestamp).localeCompare(String(a.timestamp))).slice(0, limit);
+  }
+
+  // ── SOFT DELETE (Etapa 4 - item 11) ───────────────────────────────────────
+  /**
+   * Em vez de remover o documento, marca como excluído (deletedAt) e o
+   * mantém na coleção. As funções de leitura (getAccounts, getTransactions,
+   * etc.) já filtram registros com deletedAt definido por padrão.
+   */
+  async function softDelete(col, id) {
+    const snap = await _db.collection(col).doc(id).get();
+    if (!snap.exists) return null;
+    const data = { id: snap.id, ...snap.data() };
+    await _db.collection(col).doc(id).update({ deletedAt: new Date().toISOString() });
+    return data;
+  }
+
+  /**
+   * Restaura um registro marcado como excluído (remove o campo deletedAt).
+   */
+  async function restoreDeleted(col, id) {
+    await _db.collection(col).doc(id).update({ deletedAt: firebase.firestore.FieldValue.delete() });
+  }
+
+  /**
+   * Lista registros com soft delete (deletedAt definido) de uma coleção.
+   */
+  async function getDeleted(col) {
+    const all = await _getAll(col);
+    return all.filter(item => !!item.deletedAt);
+  }
+
   // ── exportação pública ────────────────────────────────────────────────────
   return {
     init, uid: _uid,
     getAccounts, getAccountById, saveAccount, archiveAccount, deleteAccount, updateAccountBalance,
     getTransactions, getTransactionsByAccount, saveTransaction, deleteTransaction,
     getLoans, getLoanById, getLoansByAccount, saveLoan, deleteLoan,
-    getInstallments, getInstallmentsByLoan, saveInstallment, saveInstallments,
+    getInstallments, getInstallmentsByLoan, saveInstallment, saveInstallments, deleteInstallment,
     getSettings, saveSettings,
     exportAll, importAll,
+    logAudit, getAuditLog,
+    softDelete, restoreDeleted, getDeleted,
   };
 })();

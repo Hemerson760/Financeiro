@@ -4,7 +4,7 @@
 const Dashboard = (() => {
   let _charts = {};
 
-  function _fmt(v) { return 'R$ ' + Number(v||0).toLocaleString('pt-BR',{minimumFractionDigits:2}); }
+  function _fmt(v) { return Utils.fmtMoney(v); }
   function _today() { return new Date().toISOString().slice(0,10); }
   function _destroyChart(key) { if(_charts[key]){_charts[key].destroy();delete _charts[key];} }
   function _chartColors() {
@@ -19,7 +19,10 @@ const Dashboard = (() => {
     const today        = _today();
 
     const totalBalance   = accounts.reduce((s,a)=>s+Number(a.balance||0),0);
-    const totalLent      = loans.reduce((s,l)=>s+Number(l.totalAmount||0),0);
+    // "Total Emprestado" = valor efetivamente RETIRADO (não o valor a receber com juros)
+    const totalLent      = loans.reduce((s,l)=>s+Number((l.totalWithdrawn!=null?l.totalWithdrawn:l.totalAmount)||0),0);
+    // "A Receber" = baseado no valor total a receber (com possível acréscimo) menos o recuperado
+    const totalToReceive = loans.reduce((s,l)=>s+Number(l.totalAmount||0),0);
     const totalRecovered = installments.filter(i=>i.status==='paid').reduce((s,i)=>s+Number(i.paidAmount||i.amount||0),0);
     const pendingInsts   = installments.filter(i=>i.status==='pending'||i.status==='overdue');
     const overdueInsts   = installments.filter(i=>i.status!=='paid'&&i.dueDate<today);
@@ -30,7 +33,7 @@ const Dashboard = (() => {
         await Storage.saveInstallment(inst);
       }
     }
-    return { totalBalance, accountCount:accounts.length, totalLent, totalRecovered, totalPending:totalLent-totalRecovered, pendingCount:pendingInsts.length, overdueCount:overdueInsts.length };
+    return { totalBalance, accountCount:accounts.length, totalLent, totalRecovered, totalPending:totalToReceive-totalRecovered, pendingCount:pendingInsts.length, overdueCount:overdueInsts.length };
   }
 
   function _renderKPIs(k) {
@@ -43,12 +46,23 @@ const Dashboard = (() => {
     document.getElementById('kpi-recovered').textContent     = _fmt(k.totalRecovered);
   }
 
+  /**
+   * Quando a ocultação global de valores está ativa, substitui os
+   * dados reais por valores iguais (todos = 1), para que o formato do
+   * gráfico não revele proporções/valores reais. Os rótulos e tooltips
+   * já mostram "R$ ••••••" via Utils.fmtMoney.
+   */
+  function _maskData(arr) {
+    if (!Utils.isHidden()) return arr;
+    return arr.map(v => (Number(v) > 0 ? 1 : 0));
+  }
+
   async function _chartBalanceByAccount() {
     _destroyChart('balance');
     const ctx = document.getElementById('chart-balance'); if(!ctx)return;
     const accounts = await Storage.getAccounts();
     const c = _chartColors();
-    _charts.balance = new Chart(ctx,{type:'doughnut',data:{labels:accounts.map(a=>a.name),datasets:[{data:accounts.map(a=>Number(a.balance||0)),backgroundColor:c.palette,borderWidth:3,borderColor:document.body.classList.contains('dark')?'#1E293B':'#FFFFFF'}]},options:{responsive:true,maintainAspectRatio:false,plugins:{legend:{position:'bottom',labels:{color:c.text,padding:16,font:{size:13}}},tooltip:{callbacks:{label:ctx=>' '+_fmt(ctx.raw)}}}}});
+    _charts.balance = new Chart(ctx,{type:'doughnut',data:{labels:accounts.map(a=>a.name),datasets:[{data:_maskData(accounts.map(a=>Number(a.balance||0))),backgroundColor:c.palette,borderWidth:3,borderColor:document.body.classList.contains('dark')?'#1E293B':'#FFFFFF'}]},options:{responsive:true,maintainAspectRatio:false,plugins:{legend:{position:'bottom',labels:{color:c.text,padding:16,font:{size:13}}},tooltip:{callbacks:{label:ctx=>' '+_fmt(accounts[ctx.dataIndex]?.balance||0)}}}}});
   }
 
   async function _chartMonthly() {
@@ -61,7 +75,7 @@ const Dashboard = (() => {
     const inMap={},outMap={};
     months.forEach(m=>{inMap[m.key]=0;outMap[m.key]=0;});
     txs.forEach(t=>{const k=t.date?t.date.slice(0,7):'';if(!inMap.hasOwnProperty(k))return;if(t.type==='income')inMap[k]+=Number(t.amount||0);if(t.type==='expense'||t.type==='loan')outMap[k]+=Number(t.amount||0);});
-    _charts.monthly=new Chart(ctx,{type:'bar',data:{labels:months.map(m=>m.label),datasets:[{label:'Entradas',data:months.map(m=>inMap[m.key]),backgroundColor:'#10B98188',borderColor:'#10B981',borderWidth:2,borderRadius:6},{label:'Saídas',data:months.map(m=>outMap[m.key]),backgroundColor:'#EF444488',borderColor:'#EF4444',borderWidth:2,borderRadius:6}]},options:{responsive:true,maintainAspectRatio:false,plugins:{legend:{labels:{color:c.text}}},scales:{x:{ticks:{color:c.text},grid:{color:c.grid}},y:{ticks:{color:c.text,callback:v=>'R$'+v.toLocaleString('pt-BR')},grid:{color:c.grid}}}}});
+    _charts.monthly=new Chart(ctx,{type:'bar',data:{labels:months.map(m=>m.label),datasets:[{label:'Entradas',data:_maskData(months.map(m=>inMap[m.key])),backgroundColor:'#10B98188',borderColor:'#10B981',borderWidth:2,borderRadius:6},{label:'Saídas',data:_maskData(months.map(m=>outMap[m.key])),backgroundColor:'#EF444488',borderColor:'#EF4444',borderWidth:2,borderRadius:6}]},options:{responsive:true,maintainAspectRatio:false,plugins:{legend:{labels:{color:c.text}},tooltip:{callbacks:{label:ctx=>{const key=months[ctx.dataIndex].key;const val=ctx.dataset.label==='Entradas'?inMap[key]:outMap[key];return ' '+ctx.dataset.label+': '+_fmt(val);}}}},scales:{x:{ticks:{color:c.text},grid:{color:c.grid}},y:{ticks:{color:c.text,callback:v=>Utils.fmtMoney(v)},grid:{color:c.grid}}}}});
   }
 
   async function _chartLentVsRecovered() {
@@ -71,9 +85,9 @@ const Dashboard = (() => {
     const c=_chartColors();
     const lentByAcc={},recByAcc={};
     accounts.forEach(a=>{lentByAcc[a.id]=0;recByAcc[a.id]=0;});
-    loans.forEach(l=>{lentByAcc[l.accountId]=(lentByAcc[l.accountId]||0)+Number(l.totalAmount||0);});
+    loans.forEach(l=>{lentByAcc[l.accountId]=(lentByAcc[l.accountId]||0)+Number((l.totalWithdrawn!=null?l.totalWithdrawn:l.totalAmount)||0);});
     for(const i of insts.filter(i=>i.status==='paid')){const loan=loans.find(l=>l.id===i.loanId);if(loan)recByAcc[loan.accountId]=(recByAcc[loan.accountId]||0)+Number(i.paidAmount||i.amount||0);}
-    _charts.lentRec=new Chart(ctx,{type:'bar',data:{labels:accounts.map(a=>a.name),datasets:[{label:'Emprestado',data:accounts.map(a=>lentByAcc[a.id]||0),backgroundColor:'#2563EB88',borderColor:'#2563EB',borderWidth:2,borderRadius:6},{label:'Recuperado',data:accounts.map(a=>recByAcc[a.id]||0),backgroundColor:'#10B98188',borderColor:'#10B981',borderWidth:2,borderRadius:6}]},options:{responsive:true,maintainAspectRatio:false,plugins:{legend:{labels:{color:c.text}}},scales:{x:{ticks:{color:c.text},grid:{color:c.grid}},y:{ticks:{color:c.text,callback:v=>'R$'+v.toLocaleString('pt-BR')},grid:{color:c.grid}}}}});
+    _charts.lentRec=new Chart(ctx,{type:'bar',data:{labels:accounts.map(a=>a.name),datasets:[{label:'Emprestado',data:_maskData(accounts.map(a=>lentByAcc[a.id]||0)),backgroundColor:'#2563EB88',borderColor:'#2563EB',borderWidth:2,borderRadius:6},{label:'Recuperado',data:_maskData(accounts.map(a=>recByAcc[a.id]||0)),backgroundColor:'#10B98188',borderColor:'#10B981',borderWidth:2,borderRadius:6}]},options:{responsive:true,maintainAspectRatio:false,plugins:{legend:{labels:{color:c.text}},tooltip:{callbacks:{label:ctx=>{const accId=accounts[ctx.dataIndex]?.id;const val=ctx.dataset.label==='Emprestado'?lentByAcc[accId]:recByAcc[accId];return ' '+ctx.dataset.label+': '+_fmt(val||0);}}}},scales:{x:{ticks:{color:c.text},grid:{color:c.grid}},y:{ticks:{color:c.text,callback:v=>Utils.fmtMoney(v)},grid:{color:c.grid}}}}});
   }
 
   async function _chartInstallmentsStatus() {

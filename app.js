@@ -8,10 +8,12 @@ const App = (() => {
     dashboard:    async () => { await Dashboard.render(); },
     accounts:     async () => { await Accounts.render(); },
     transactions: async () => { await _populateAccountFilter('filter-tx-account'); await Transactions.render(); },
-    loans:        async () => { await _populateAccountFilter('filter-loan-account'); await Transactions.renderLoans(); },
+    loans:        async () => { await _populateAccountFilter('filter-loan-account'); await _populateWhoFilter(); await Transactions.renderLoans(); },
     timeline:     async () => { await _populateAccountFilter('filter-tl-account'); await Transactions.renderTimeline(); },
     reports:      async () => { await Reports.render(); },
     export:       async () => {},
+    audit:        async () => { await Audit.render(); await Audit.renderTrash(); },
+    tools:        async () => {},
   };
 
   async function navigate(page) {
@@ -28,10 +30,26 @@ const App = (() => {
   }
 
   async function _populateAccountFilter(id) {
-    const sel=document.getElementById(id); if(!sel||sel.dataset.populated)return;
-    const accounts=await Storage.getAccounts();
-    sel.innerHTML='<option value="">Todas as contas</option>'+accounts.map(a=>`<option value="${a.id}">${a.name}</option>`).join('');
-    sel.dataset.populated='1';
+    const sel=document.getElementById(id); if(!sel)return;
+    const currentValue=sel.value;
+    // inclui contas arquivadas para não "perder" contas com movimentações antigas
+    const accounts=await Storage.getAccounts(true);
+    sel.innerHTML='<option value="">Todas as contas</option>'+accounts.map(a=>`<option value="${a.id}">${a.name}${!a.active?' (arquivada)':''}</option>`).join('');
+    // preserva a seleção anterior, se a conta ainda existir na lista
+    if(currentValue && accounts.some(a=>a.id===currentValue)) sel.value=currentValue;
+  }
+
+  /**
+   * Popula o filtro "Quem realizou" da aba Empréstimos com os nomes
+   * já cadastrados em loans.who — em ordem alfabética, sem duplicatas.
+   */
+  async function _populateWhoFilter() {
+    const sel=document.getElementById('filter-loan-who'); if(!sel)return;
+    const currentValue=sel.value;
+    const loans=await Storage.getLoans();
+    const names=[...new Set(loans.map(l=>l.who).filter(Boolean))].sort((a,b)=>a.localeCompare(b,'pt-BR'));
+    sel.innerHTML='<option value="">Todos</option>'+names.map(n=>`<option value="${n}">${n}</option>`).join('');
+    if(currentValue && names.includes(currentValue)) sel.value=currentValue;
   }
 
   function _applyTheme(theme) {
@@ -47,6 +65,33 @@ const App = (() => {
     _applyTheme(next);
     if(_currentPage==='dashboard')await Dashboard.render();
     if(_currentPage==='reports')await Reports.generate();
+  }
+
+  /**
+   * Atualiza o ícone do botão de ocultação conforme o estado atual.
+   */
+  function _applyHideValuesIcon() {
+    const btn=document.getElementById('hide-values-toggle');
+    if(btn) btn.textContent = Utils.isHidden() ? '🙈' : '👁️';
+  }
+
+  /**
+   * Alterna a ocultação global de valores e re-renderiza a página atual
+   * para que todos os valores sejam mascarados/revelados imediatamente.
+   */
+  async function toggleHideValues() {
+    Utils.toggleHidden();
+    _applyHideValuesIcon();
+    await _rerenderCurrentPage();
+    toast(Utils.isHidden() ? 'Valores ocultados.' : 'Valores visíveis.', 'info');
+  }
+
+  /**
+   * Re-renderiza a página atualmente exibida (usado após alternar
+   * tema ou ocultação de valores).
+   */
+  async function _rerenderCurrentPage() {
+    if(_pages[_currentPage]) await _pages[_currentPage]();
   }
 
   function closeModal() {
@@ -70,13 +115,25 @@ const App = (() => {
   async function init() {
     const {theme}=await Storage.getSettings();
     _applyTheme(theme);
+
+    // aplica estado de ocultação salvo (persistência local do navegador)
+    document.body.classList.toggle('values-hidden', Utils.isHidden());
+    _applyHideValuesIcon();
+
     document.querySelectorAll('.nav-item[data-page]').forEach(el=>{
       el.addEventListener('click',()=>navigate(el.dataset.page));
     });
     document.getElementById('modal-overlay')?.addEventListener('click',function(e){if(e.target===this)closeModal();});
-    document.addEventListener('keydown',e=>{if(e.key==='Escape')closeModal();});
+    document.addEventListener('keydown',e=>{
+      if(e.key==='Escape')closeModal();
+      // Ctrl+Shift+H -> alterna ocultação de valores
+      if(e.ctrlKey && e.shiftKey && (e.key==='H'||e.key==='h')){
+        e.preventDefault();
+        toggleHideValues();
+      }
+    });
     await navigate('dashboard');
   }
 
-  return {init,navigate,toggleTheme,toggleSidebar,closeModal,toast};
+  return {init,navigate,toggleTheme,toggleHideValues,toggleSidebar,closeModal,toast};
 })();

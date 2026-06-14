@@ -48,12 +48,13 @@ const Export = (() => {
     const insts=await Storage.getInstallments();
     const today=new Date().toISOString().slice(0,10);
     const totalBalance=accounts.reduce((s,a)=>s+Number(a.balance),0);
-    const totalLent=loans.reduce((s,l)=>s+Number(l.totalAmount),0);
+    const totalLent=loans.reduce((s,l)=>s+Number((l.totalWithdrawn!=null?l.totalWithdrawn:l.totalAmount)||0),0);
+    const totalToReceive=loans.reduce((s,l)=>s+Number(l.totalAmount||0),0);
     const totalRecovered=insts.filter(i=>i.status==='paid').reduce((s,i)=>s+Number(i.paidAmount||i.amount),0);
     const overdue=insts.filter(i=>i.status!=='paid'&&i.dueDate<today).length;
 
     doc.setFontSize(13); doc.setFont('helvetica','bold'); doc.text('Resumo Geral',margin,y); y+=8;
-    const summary=[['Saldo Total',_fmt(totalBalance)],['Total Emprestado',_fmt(totalLent)],['Total Recuperado',_fmt(totalRecovered)],['A Receber',_fmt(totalLent-totalRecovered)],['Parcelas Atrasadas',String(overdue)]];
+    const summary=[['Saldo Total',_fmt(totalBalance)],['Total Emprestado',_fmt(totalLent)],['Total Recuperado',_fmt(totalRecovered)],['A Receber',_fmt(totalToReceive-totalRecovered)],['Parcelas Atrasadas',String(overdue)]];
     doc.setFontSize(9); doc.setFont('helvetica','normal');
     summary.forEach(([k,v])=>{doc.setFillColor(248,250,252);doc.rect(margin,y-4,pageW-margin*2,7,'F');doc.setFont('helvetica','bold');doc.text(k,margin+2,y);doc.setFont('helvetica','normal');doc.text(v,pageW-margin-2,y,{align:'right'});y+=8;});
     y+=4;

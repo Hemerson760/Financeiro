@@ -211,6 +211,9 @@ body {
   transition: transform var(--transition), box-shadow var(--transition);
 }
 .kpi-card:hover { transform: translateY(-2px); box-shadow: var(--shadow-md); }
+.clickable-kpi { cursor: pointer; }
+.clickable-kpi:hover { border-color: var(--primary); }
+.clickable-kpi:active { transform: translateY(0); }
 .kpi-label { font-size: 12px; font-weight: 600; color: var(--text-2); text-transform: uppercase; letter-spacing: .05em; margin-bottom: 6px; }
 .kpi-value { font-size: 22px; font-weight: 800; color: var(--text); }
 .kpi-icon  { font-size: 20px; float: right; margin-top: -28px; }
@@ -374,6 +377,7 @@ body.dark .alert-muted   { background: var(--surface-2); }
   position: sticky; top: 0;
 }
 .data-table tbody tr:hover { background: var(--surface-2); }
+.data-table input[type="checkbox"] { width: 16px; height: 16px; cursor: pointer; }
 
 /* ── badges ──────────────────────────────────────────────────── */
 .badge {
@@ -728,3 +732,43 @@ body.dark .toast-warning { background: #78350F; color: #FDE68A; }
   z-index: 99;
 }
 #sidebar-overlay.visible { display: block; }
+
+/* ── Auditoria (Etapa 4) ──────────────────────────────────────── */
+.audit-item {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  padding: 12px 14px;
+  margin-bottom: 8px;
+  box-shadow: var(--shadow);
+}
+.audit-item-header {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-bottom: 6px;
+  flex-wrap: wrap;
+}
+.audit-entity { font-size: 12px; font-weight: 700; color: var(--text-2); text-transform: uppercase; letter-spacing: .04em; }
+.audit-time { font-size: 12px; color: var(--text-3); margin-left: auto; }
+.audit-desc { font-size: 13px; color: var(--text); }
+.audit-diff {
+  margin-top: 8px;
+  background: var(--surface-2);
+  border-radius: var(--radius-sm);
+  padding: 8px 10px;
+  font-size: 12px;
+}
+.audit-diff-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 2px 0;
+}
+.audit-diff-field { font-weight: 700; color: var(--text-2); min-width: 110px; text-transform: uppercase; font-size: 11px; }
+.audit-diff-before { color: var(--danger); }
+.audit-diff-arrow { color: var(--text-3); }
+.audit-diff-after { color: var(--success); font-weight: 700; }
+
+/* ── Ocultação global de valores (Etapa 3) ───────────────────── */
+body.values-hidden .chart-wrap canvas { filter: blur(0); } /* placeholder, dados já mascarados via JS */
