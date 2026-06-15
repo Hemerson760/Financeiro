@@ -196,11 +196,18 @@
     <div class="filters-bar">
       <div class="filter-group"><label>Conta</label><select id="report-account" class="input" style="min-width:140px" onchange="Reports.generate()"><option value="">Todas</option></select></div>
       <div class="filter-group"><label>Tipo</label><select id="report-type" class="input" style="min-width:140px" onchange="Reports.generate()"><option value="">Todos</option><option value="income">Entrada</option><option value="expense">Saída</option><option value="loan">Retirada c/ Dev.</option></select></div>
+      <div class="filter-group"><label>Quem realizou</label><select id="report-who" class="input" style="min-width:140px" onchange="Reports.generate()"><option value="">Todos</option></select></div>
       <div class="filter-group"><label>De</label><input type="date" id="report-from" class="input" onchange="Reports.generate()"></div>
       <div class="filter-group"><label>Até</label><input type="date" id="report-to" class="input" onchange="Reports.generate()"></div>
     </div>
     <div class="kpi-grid" id="report-kpis" style="margin-bottom:20px"></div>
     <div class="card" style="margin-bottom:20px"><h3 style="font-size:13px;font-weight:700;color:var(--text-2);text-transform:uppercase;letter-spacing:.05em;margin-bottom:12px">Visão Geral</h3><div class="chart-wrap"><canvas id="chart-report"></canvas></div></div>
+    <div class="report-section">
+      <h2>📅 Previsão de Entradas Mês a Mês</h2>
+      <p style="color:var(--text-2);font-size:13px;margin-bottom:10px">Mostra quanto está previsto para retornar em cada mês, com base nas parcelas pendentes/atrasadas dos empréstimos filtrados acima.</p>
+      <div class="card" style="margin-bottom:12px"><div class="chart-wrap" style="height:260px"><canvas id="chart-forecast"></canvas></div></div>
+      <div class="table-wrap card" id="report-forecast-table"></div>
+    </div>
     <div class="report-section"><h2>Saldo por Conta</h2><div class="table-wrap card" id="report-balance-table"></div></div>
     <div class="report-section"><h2>Movimentações no Período</h2><div class="table-wrap card" id="report-tx-table"></div></div>
   </main>

@@ -43,7 +43,7 @@ const Utils = (() => {
    * Se a ocultação global estiver ativa, retorna "R$ ••••••" no lugar.
    */
   function fmtMoney(value) {
-    if (_hideValues) return 'R$ ••••••';
+    if (_hideValues) return 'R$ ••••.••';
     const num = Number(value);
     const safe = isNaN(num) ? 0 : num;
     return 'R$ ' + safe.toLocaleString('pt-BR', {

@@ -38,7 +38,7 @@ const Virtualize = (() => {
     const buffer = 10; // linhas extras renderizadas acima/abaixo da janela visível
 
     container.innerHTML = `
-      <div class="virtual-scroll-wrap" style="position:relative;overflow-y:auto;max-height:${viewportHeight}px">
+      <div class="virtual-scroll-wrap" style="position:relative;overflow:auto;-webkit-overflow-scrolling:touch;max-height:${viewportHeight}px">
         <table class="data-table">
           <thead>${renderHeader()}</thead>
           <tbody class="virtual-tbody" style="position:relative;display:block">

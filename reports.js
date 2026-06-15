@@ -18,11 +18,23 @@ const Reports = (() => {
     const accounts=await Storage.getAccounts(true);
     sel.innerHTML='<option value="">Todas as contas</option>'+accounts.map(a=>`<option value="${a.id}">${a.name}${!a.active?' (arquivada)':''}</option>`).join('');
     if(currentValue && accounts.some(a=>a.id===currentValue)) sel.value=currentValue;
+
+    // popula "Quem realizou" com nomes de empréstimos e movimentações
+    const whoSel=document.getElementById('report-who');
+    if(whoSel){
+      const whoCurrent=whoSel.value;
+      const loans=await Storage.getLoans();
+      const txs=await Storage.getTransactions();
+      const names=[...new Set([...loans.map(l=>l.who),...txs.map(t=>t.who)].filter(Boolean))].sort((a,b)=>a.localeCompare(b,'pt-BR'));
+      whoSel.innerHTML='<option value="">Todos</option>'+names.map(n=>`<option value="${n}">${n}</option>`).join('');
+      if(whoCurrent && names.includes(whoCurrent)) whoSel.value=whoCurrent;
+    }
   }
 
   async function generate() {
     const accId=document.getElementById('report-account')?.value||'';
     const type=document.getElementById('report-type')?.value||'';
+    const who=document.getElementById('report-who')?.value||'';
     const from=document.getElementById('report-from')?.value||'';
     const to=document.getElementById('report-to')?.value||'';
     const txs=await Storage.getTransactions();
@@ -34,6 +46,7 @@ const Reports = (() => {
     let filtTxs=[...txs];
     if(accId)filtTxs=filtTxs.filter(t=>t.accountId===accId);
     if(type) filtTxs=filtTxs.filter(t=>t.type===type);
+    if(who)  filtTxs=filtTxs.filter(t=>t.who===who);
     if(from) filtTxs=filtTxs.filter(t=>t.date>=from);
     if(to)   filtTxs=filtTxs.filter(t=>t.date<=to);
 
@@ -41,8 +54,13 @@ const Reports = (() => {
     const totalOut=filtTxs.filter(t=>t.type==='expense').reduce((s,t)=>s+Number(t.amount),0);
     const totalLoan=filtTxs.filter(t=>t.type==='loan').reduce((s,t)=>s+Number(t.amount),0);
 
-    let filtInsts=[...insts];
-    if(accId){const loanIds=loans.filter(l=>l.accountId===accId).map(l=>l.id);filtInsts=filtInsts.filter(i=>loanIds.includes(i.loanId));}
+    // empréstimos que atendem aos filtros de conta e "quem realizou"
+    let filteredLoans=[...loans];
+    if(accId) filteredLoans=filteredLoans.filter(l=>l.accountId===accId);
+    if(who)   filteredLoans=filteredLoans.filter(l=>l.who===who);
+    const filteredLoanIds=new Set(filteredLoans.map(l=>l.id));
+
+    let filtInsts=insts.filter(i=>filteredLoanIds.has(i.loanId));
     if(from)filtInsts=filtInsts.filter(i=>i.dueDate>=from);
     if(to)  filtInsts=filtInsts.filter(i=>i.dueDate<=to);
 
@@ -72,7 +90,82 @@ const Reports = (() => {
     }
 
     _renderChart(totalIn,totalOut,totalLoan,recovered,pendingVal);
+    _renderForecast(filteredLoans, insts, today);
   }
+
+  /**
+   * Previsão de Entradas Mês a Mês (Etapa 5).
+   * Agrupa as parcelas pendentes/atrasadas dos empréstimos filtrados
+   * por mês de vencimento, mostrando quanto está previsto receber
+   * em cada um dos próximos meses.
+   */
+  let _forecastChart = null;
+  function _renderForecast(filteredLoans, allInsts, today){
+    const tableBox=document.getElementById('report-forecast-table');
+    const loanIds=new Set(filteredLoans.map(l=>l.id));
+    const relevant=allInsts.filter(i=>loanIds.has(i.loanId) && i.status!=='paid');
+
+    if(relevant.length===0){
+      if(tableBox)tableBox.innerHTML='<p class="empty-state">Nenhuma parcela pendente para os filtros selecionados.</p>';
+      if(_forecastChart){_forecastChart.destroy();_forecastChart=null;}
+      const ctx=document.getElementById('chart-forecast');
+      if(ctx){const c=ctx.getContext('2d');c.clearRect(0,0,ctx.width,ctx.height);}
+      return;
+    }
+
+    // agrupa por AAAA-MM
+    const byMonth={};
+    for(const i of relevant){
+      const key=i.dueDate.slice(0,7); // "2026-07"
+      if(!byMonth[key]) byMonth[key]={total:0, overdue:0, count:0};
+      byMonth[key].total+=Number(i.amount||0);
+      byMonth[key].count+=1;
+      if(i.dueDate<today) byMonth[key].overdue+=Number(i.amount||0);
+    }
+
+    const months=Object.keys(byMonth).sort();
+
+    if(tableBox){
+      tableBox.innerHTML=`<table class="data-table">
+        <thead><tr><th>Mês</th><th>Parcelas</th><th>Valor Previsto</th><th>Já Atrasado</th></tr></thead>
+        <tbody>${months.map(m=>{
+          const d=new Date(m+'-01T00:00:00');
+          const label=d.toLocaleDateString('pt-BR',{month:'long',year:'numeric'});
+          const data=byMonth[m];
+          return `<tr>
+            <td style="text-transform:capitalize">${label}</td>
+            <td>${data.count}</td>
+            <td class="fw-bold">${_fmt(data.total)}</td>
+            <td class="${data.overdue>0?'text-danger fw-bold':'text-muted'}">${data.overdue>0?_fmt(data.overdue):'—'}</td>
+          </tr>`;
+        }).join('')}</tbody>
+      </table>`;
+    }
+
+    const ctx=document.getElementById('chart-forecast');
+    if(ctx){
+      if(_forecastChart){_forecastChart.destroy();_forecastChart=null;}
+      const isDark=document.body.classList.contains('dark');
+      const textColor=isDark?'#E2E8F0':'#1E293B';
+      const gridColor=isDark?'rgba(255,255,255,0.08)':'rgba(0,0,0,0.06)';
+      _forecastChart=new Chart(ctx,{
+        type:'bar',
+        data:{
+          labels:months.map(m=>{const d=new Date(m+'-01T00:00:00');return d.toLocaleDateString('pt-BR',{month:'short',year:'2-digit'});}),
+          datasets:[{label:'Previsto', data:Utils.isHidden()?months.map(()=>1):months.map(m=>byMonth[m].total), backgroundColor:'#2563EB88', borderColor:'#2563EB', borderWidth:2, borderRadius:6}],
+        },
+        options:{
+          responsive:true, maintainAspectRatio:false,
+          plugins:{legend:{labels:{color:textColor}}, tooltip:{callbacks:{label:ctx=>' '+Utils.fmtMoney(months[ctx.dataIndex]?byMonth[months[ctx.dataIndex]].total:0)}}},
+          scales:{
+            x:{ticks:{color:textColor},grid:{color:gridColor}},
+            y:{ticks:{color:textColor,callback:v=>Utils.fmtMoney(v)},grid:{color:gridColor}},
+          },
+        },
+      });
+    }
+  }
+
 
   function _renderChart(income,expense,loan,recovered,pending){
     const ctx=document.getElementById('chart-report'); if(!ctx)return;

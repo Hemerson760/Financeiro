@@ -26,6 +26,7 @@ const App = (() => {
     const navEl=document.querySelector(`.nav-item[data-page="${page}"]`);
     if(navEl)navEl.classList.add('active');
     document.getElementById('sidebar')?.classList.remove('open');
+    document.getElementById('sidebar-overlay')?.classList.remove('visible');
     await _pages[page]();
   }
 
