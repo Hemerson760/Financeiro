@@ -3,7 +3,7 @@
  * Permite instalação como PWA e cache dos arquivos principais.
  */
 
-const CACHE_NAME = 'fincontrol-v8';
+const CACHE_NAME = 'fincontrol-v9';
 
 // arquivos que serão salvos no cache para funcionar offline
 const ASSETS = [
@@ -20,6 +20,7 @@ const ASSETS = [
   './export.js',
   './audit.js',
   './tools.js',
+  './notifications.js',
   './app.js',
   './manifest.json',
   './icon-192.svg',

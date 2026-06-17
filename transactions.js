@@ -627,7 +627,12 @@ const Transactions = (() => {
   // ── PARCELAS ─────────────────────────────────────────────────────────────
   async function openInstallments(loanId){
     const loan=await Storage.getLoanById(loanId);
-    const insts=(await Storage.getInstallmentsByLoan(loanId)).sort((a,b)=>a.number-b.number);
+    const insts=(await Storage.getInstallmentsByLoan(loanId)).sort((a,b)=>{
+      // ordena por número principal, e sub-parcelas (.1, .2...) logo após a parcela-mãe
+      const an=a.number, bn=b.number;
+      if(an!==bn) return an-bn;
+      return (a.subNumber||0)-(b.subNumber||0);
+    });
     const today=new Date().toISOString().slice(0,10);
     const modal=document.getElementById('modal-overlay');
     modal.innerHTML=`<div class="modal modal-lg">
@@ -645,17 +650,24 @@ const Transactions = (() => {
           <tbody>
           ${insts.map(inst=>{
             let st,stCls;
+            const label = inst.subNumber ? `${inst.number}.${inst.subNumber}/${inst.total}` : `${inst.number}/${inst.total}`;
             if(inst.status==='paid'){st='Pago ✅';stCls='badge-success';}
+            else if(inst.status==='partial'){st='Parcial ⚡';stCls='badge-warning';}
             else if(inst.dueDate<today){st='Atrasado ⚠️';stCls='badge-danger';}
             else{st='Pendente';stCls='badge-warning';}
+
+            const valueCell = inst.status==='partial'
+              ? `<strong>${_fmt(inst.amount)}</strong><br><span class="text-success" style="font-size:11px">Pago: ${_fmt(inst.paidAmount||0)} · Restante: ${_fmt((Number(inst.amount)||0)-(Number(inst.paidAmount)||0))}</span>`
+              : `<strong>${_fmt(inst.amount)}</strong>`;
+
             return `<tr>
-              <td><strong>${inst.number}/${inst.total}</strong></td>
+              <td><strong>${label}</strong>${inst.subNumber?` <span class="badge badge-muted" style="font-size:10px">restante</span>`:''}</td>
               <td>${_fmtDate(inst.dueDate)}</td>
-              <td><strong>${_fmt(inst.amount)}</strong></td>
+              <td>${valueCell}</td>
               <td><span class="badge ${stCls}">${st}</span></td>
               <td>${inst.paidAt?_fmtDate(inst.paidAt):'—'}</td>
               <td>
-                ${inst.status!=='paid'
+                ${(inst.status==='pending'||inst.status==='overdue'||inst.status==='partial')
                   ?`<button class="btn btn-xs btn-success" onclick="Transactions.registerPayment('${inst.id}','${loanId}')">✔ Pagar</button>`
                   :`<button class="btn btn-xs btn-ghost" onclick="Transactions.undoPayment('${inst.id}','${loanId}')">↩ Desfazer</button>`}
               </td>
@@ -672,12 +684,27 @@ const Transactions = (() => {
   async function registerPayment(instId,loanId){
     const insts=await Storage.getInstallments();
     const inst=insts.find(i=>i.id===instId); if(!inst)return;
+
+    // valor ainda devido nesta parcela (considera pagamentos parciais anteriores)
+    const alreadyPaid=Number(inst.paidAmount)||0;
+    const remaining=Math.round((Number(inst.amount)-alreadyPaid)*100)/100;
+    const label = inst.subNumber ? `${inst.number}.${inst.subNumber}/${inst.total}` : `${inst.number}/${inst.total}`;
+
     const modal=document.getElementById('modal-overlay');
     modal.innerHTML=`<div class="modal modal-sm">
-      <div class="modal-header"><h2>Registrar Pagamento</h2><button class="modal-close" onclick="Transactions.openInstallments('${loanId}')">✕</button></div>
+      <div class="modal-header"><h2>Registrar Pagamento — Parcela ${label}</h2><button class="modal-close" onclick="Transactions.openInstallments('${loanId}')">✕</button></div>
       <div class="modal-body">
+        <div style="background:var(--surface-2);border-radius:6px;padding:10px;font-size:13px">
+          Valor devido nesta parcela: <strong>${_fmt(remaining)}</strong>
+          ${alreadyPaid>0?`<br>Já pago anteriormente: <strong class="text-success">${_fmt(alreadyPaid)}</strong>`:''}
+        </div>
         <div class="form-group"><label>Data do Pagamento</label><input id="pay-date" type="date" class="input" value="${new Date().toISOString().slice(0,10)}"></div>
-        <div class="form-group"><label>Valor Pago</label><input id="pay-amount" type="text" inputmode="decimal" class="input money-input" value="${Number(inst.amount).toLocaleString('pt-BR',{minimumFractionDigits:2,maximumFractionDigits:2})}"></div>
+        <div class="form-group"><label>Valor Pago Agora</label><input id="pay-amount" type="text" inputmode="decimal" class="input money-input" value="${remaining.toLocaleString('pt-BR',{minimumFractionDigits:2,maximumFractionDigits:2})}" oninput="Transactions._onPayAmountChange('${instId}','${loanId}')"></div>
+        <div id="pay-partial-section" class="hidden form-group" style="background:#FFFBEB;border:1px solid #F59E0B;border-radius:6px;padding:10px">
+          <p style="font-size:13px;color:#92400E;margin-bottom:8px">⚡ Pagamento parcial: o restante (<strong id="pay-remaining-display"></strong>) ficará pendente em uma nova data.</p>
+          <label>Data prevista para o restante *</label>
+          <input id="pay-remaining-date" type="date" class="input" value="${new Date().toISOString().slice(0,10)}">
+        </div>
         <div class="form-group"><label>Observação</label><input id="pay-obs" type="text" class="input" placeholder="Opcional"></div>
       </div>
       <div class="modal-footer">
@@ -686,6 +713,29 @@ const Transactions = (() => {
       </div>
     </div>`;
     Utils.initMoneyInputs(modal);
+    // armazena o valor "remaining" no dataset para comparação posterior
+    document.getElementById('pay-amount').dataset.remaining=remaining;
+    _onPayAmountChange(instId,loanId);
+  }
+
+  /**
+   * Mostra/esconde a seção de "data prevista para o restante" conforme
+   * o valor digitado for menor que o valor devido (pagamento parcial).
+   */
+  function _onPayAmountChange(instId,loanId){
+    const amountEl=document.getElementById('pay-amount');
+    const section=document.getElementById('pay-partial-section');
+    if(!amountEl||!section)return;
+    const remaining=Number(amountEl.dataset.remaining)||0;
+    const paid=Utils.getMoneyValue(amountEl);
+    const diff=Math.round((remaining-paid)*100)/100;
+    if(diff>0.009){
+      section.classList.remove('hidden');
+      const disp=document.getElementById('pay-remaining-display');
+      if(disp) disp.textContent=Utils.fmtMoney(diff);
+    } else {
+      section.classList.add('hidden');
+    }
   }
 
   async function _confirmPayment(instId,loanId){
@@ -694,48 +744,94 @@ const Transactions = (() => {
     const obs=document.getElementById('pay-obs').value.trim();
     if(!date||amount<=0)return App.toast('Preencha data e valor.','error');
 
-    // CORREÇÃO: verifica se já existe transação para esta parcela antes de criar
-    const existingTxs=await Storage.getTransactions();
-    const alreadyPaid=existingTxs.find(t=>t.instId===instId);
-    if(alreadyPaid){
-      return App.toast('Esta parcela já possui pagamento registrado.','error');
-    }
-
     const insts=await Storage.getInstallments();
     const inst=insts.find(i=>i.id===instId);
+    if(!inst)return;
 
-    // marca parcela como paga
-    await Storage.saveInstallment({...inst,status:'paid',paidAt:date,paidAmount:amount,note:obs});
+    const alreadyPaid=Number(inst.paidAmount)||0;
+    const remaining=Math.round((Number(inst.amount)-alreadyPaid)*100)/100;
 
-    // cria UMA única transação de entrada
+    if(amount>remaining+0.009){
+      return App.toast(`Valor pago (${_fmt(amount)}) não pode ser maior que o valor devido (${_fmt(remaining)}).`,'error');
+    }
+
+    const isPartial = amount < remaining - 0.009;
+    let remainingDate=null;
+    if(isPartial){
+      remainingDate=document.getElementById('pay-remaining-date')?.value;
+      if(!remainingDate)return App.toast('Informe a data prevista para o restante.','error');
+    }
+
     const loan=await Storage.getLoanById(loanId);
-    await Storage.saveTransaction({
+    const totalPaidNow = alreadyPaid + amount;
+    const label = inst.subNumber ? `${inst.number}.${inst.subNumber}/${inst.total}` : `${inst.number}/${inst.total}`;
+
+    // ── cria a transação de entrada para o valor pago AGORA ──
+    const tx=await Storage.saveTransaction({
       accountId:loan.accountId,
       type:'income',
       date,
       amount,
       who:loan.who,
-      reason:`Parcela ${inst.number}/${inst.total} – ${loan.reason}`,
+      reason:`Parcela ${label} – ${loan.reason}${isPartial?' (pagamento parcial)':''}`,
       obs,
       loanId,
-      instId, // vincula à parcela para evitar duplicatas
+      instId, // vincula à parcela paga (a transação de pagamento PARCIAL referencia a parcela original)
     });
-
-    // atualiza saldo
     await Storage.updateAccountBalance(loan.accountId,amount);
 
-    // ── auditoria: pagamento de parcela ──
-    await Storage.logAudit({
-      action:'payment', entity:'installment', entityId:instId,
-      before:{...inst}, after:{...inst,status:'paid',paidAt:date,paidAmount:amount,note:obs},
-      description:`Parcela ${inst.number}/${inst.total} de "${loan.reason}" paga: ${_fmt(amount)}`,
-    });
+    if(!isPartial){
+      // ── pagamento total: marca a parcela como paga ──
+      const after={...inst,status:'paid',paidAt:date,paidAmount:totalPaidNow,note:obs};
+      await Storage.saveInstallment(after);
 
-    App.toast('Pagamento registrado!','success');
+      await Storage.logAudit({
+        action:'payment', entity:'installment', entityId:instId,
+        before:{...inst}, after,
+        description:`Parcela ${label} de "${loan.reason}" paga integralmente: ${_fmt(amount)}${alreadyPaid>0?` (mais ${_fmt(alreadyPaid)} pagos anteriormente)`:''}.`,
+      });
+
+      App.toast('Pagamento registrado!','success');
+    } else {
+      // ── pagamento parcial: marca a parcela atual como "partial" e
+      //    cria uma nova "sub-parcela" com o restante ──
+      const afterCurrent={...inst,status:'partial',paidAt:date,paidAmount:totalPaidNow,note:obs};
+      await Storage.saveInstallment(afterCurrent);
+
+      // determina o próximo número de sub-parcela (ex: 2.1, 2.2...)
+      const siblingSubs=insts.filter(i=>i.loanId===loanId && i.number===inst.number);
+      const nextSub=Math.max(0, ...siblingSubs.map(i=>i.subNumber||0)) + 1;
+
+      const remainingAmount=Math.round((remaining-amount)*100)/100;
+      const newInst={
+        loanId, accountId:inst.accountId,
+        number:inst.number, subNumber:nextSub, total:inst.total,
+        amount:remainingAmount,
+        dueDate:remainingDate,
+        status:'pending', paidAt:null, paidAmount:null, note:'',
+        parentInstallmentId:instId,
+      };
+      const savedSub=await Storage.saveInstallment(newInst);
+
+      await Storage.logAudit({
+        action:'payment', entity:'installment', entityId:instId,
+        before:{...inst}, after:afterCurrent,
+        description:`Parcela ${label} de "${loan.reason}" — pagamento parcial de ${_fmt(amount)}. Restante de ${_fmt(remainingAmount)} reagendado para ${_fmtDate(remainingDate)} (parcela ${inst.number}.${nextSub}/${inst.total}).`,
+      });
+      await Storage.logAudit({
+        action:'create', entity:'installment', entityId:savedSub.id,
+        before:null, after:savedSub,
+        description:`Nova parcela ${inst.number}.${nextSub}/${inst.total} criada (restante de pagamento parcial), vencimento ${_fmtDate(remainingDate)}, valor ${_fmt(remainingAmount)}.`,
+      });
+
+      App.toast(`Pagamento parcial registrado! Restante de ${_fmt(remainingAmount)} agendado para ${_fmtDate(remainingDate)}.`,'success');
+    }
+
     await openInstallments(loanId);
     await Dashboard.render();
     await renderLoans();
   }
+
 
   async function undoPayment(instId,loanId){
     const insts=await Storage.getInstallments();

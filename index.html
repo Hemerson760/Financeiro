@@ -132,6 +132,7 @@
       <div class="chart-card"><h3>Emprestado vs Recuperado</h3><div class="chart-wrap"><canvas id="chart-lent-recovered"></canvas></div></div>
       <div class="chart-card"><h3>Status das Parcelas</h3><div class="chart-wrap"><canvas id="chart-installments"></canvas></div></div>
     </div>
+    <div id="forecast-summary"></div>
     <div class="card">
       <div class="page-header" style="margin-bottom:12px"><h2 style="font-size:15px;font-weight:700;">🔔 Alertas de Parcelas</h2></div>
       <div id="alerts-list"><p class="empty-state">Carregando alertas...</p></div>
@@ -208,6 +209,11 @@
       <div class="card" style="margin-bottom:12px"><div class="chart-wrap" style="height:260px"><canvas id="chart-forecast"></canvas></div></div>
       <div class="table-wrap card" id="report-forecast-table"></div>
     </div>
+    <div class="report-section">
+      <h2>📈 Evolução do Valor Recuperado</h2>
+      <p style="color:var(--text-2);font-size:13px;margin-bottom:10px">Mostra a evolução acumulada de quanto já foi devolvido pelos empréstimos filtrados acima, mês a mês.</p>
+      <div class="card"><div class="chart-wrap" style="height:260px"><canvas id="chart-evolution"></canvas></div></div>
+    </div>
     <div class="report-section"><h2>Saldo por Conta</h2><div class="table-wrap card" id="report-balance-table"></div></div>
     <div class="report-section"><h2>Movimentações no Período</h2><div class="table-wrap card" id="report-tx-table"></div></div>
   </main>
@@ -220,6 +226,15 @@
       <div class="export-card"><div class="export-card-icon">📄</div><h3>Exportar PDF</h3><p>Relatório em PDF com resumo financeiro e parcelas atrasadas.</p><button class="btn btn-primary" onclick="Export.toPDF()">Baixar PDF</button></div>
       <div class="export-card"><div class="export-card-icon">💾</div><h3>Backup JSON</h3><p>Exporta todo o banco de dados para um arquivo seguro.</p><button class="btn btn-success" onclick="Export.backupJSON()">Fazer Backup</button></div>
       <div class="export-card"><div class="export-card-icon">♻️</div><h3>Restaurar Backup</h3><p>Importa um arquivo JSON. Os dados serão mesclados.</p><button class="btn btn-ghost" onclick="Export.restoreJSON()">Restaurar</button></div>
+    </div>
+    <div class="card" style="margin-top:24px;padding:20px">
+      <h2 style="font-size:15px;font-weight:700;margin-bottom:10px">🔔 Notificações de Vencimento</h2>
+      <p style="color:var(--text-2);font-size:14px;line-height:1.7;margin-bottom:12px">Receba um aviso no dispositivo quando uma parcela vencer hoje ou estiver atrasada. Funciona enquanto o app estiver aberto ou em segundo plano (depende do navegador).</p>
+      <label style="display:flex;align-items:center;gap:10px;cursor:pointer">
+        <input type="checkbox" id="notifications-toggle" onchange="App.toggleNotifications(this.checked)" style="width:18px;height:18px">
+        <span>Ativar notificações de vencimento</span>
+      </label>
+      <p id="notifications-status" class="form-hint" style="margin-top:8px"></p>
     </div>
     <div class="card" style="margin-top:24px;padding:20px">
       <h2 style="font-size:15px;font-weight:700;margin-bottom:10px">☁️ Sobre o armazenamento</h2>
@@ -301,6 +316,7 @@
 <script src="export.js"></script>
 <script src="audit.js"></script>
 <script src="tools.js"></script>
+<script src="notifications.js"></script>
 <script src="app.js"></script>
 
 <!-- Bootstrap assíncrono -->

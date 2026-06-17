@@ -11,7 +11,7 @@ const App = (() => {
     loans:        async () => { await _populateAccountFilter('filter-loan-account'); await _populateWhoFilter(); await Transactions.renderLoans(); },
     timeline:     async () => { await _populateAccountFilter('filter-tl-account'); await Transactions.renderTimeline(); },
     reports:      async () => { await Reports.render(); },
-    export:       async () => {},
+    export:       async () => { await _renderNotificationsStatus(); },
     audit:        async () => { await Audit.render(); await Audit.renderTrash(); },
     tools:        async () => {},
   };
@@ -122,6 +122,47 @@ const App = (() => {
 
   function toggleSidebar() { document.getElementById('sidebar')?.classList.toggle('open'); }
 
+  /**
+   * Atualiza o checkbox e o texto de status da seção de notificações
+   * na aba Exportar & Backup.
+   */
+  async function _renderNotificationsStatus(){
+    const checkbox=document.getElementById('notifications-toggle');
+    const statusEl=document.getElementById('notifications-status');
+    if(!checkbox||!statusEl)return;
+
+    const enabled=await Notifications.isEnabled();
+    checkbox.checked=enabled;
+
+    if(!('Notification' in window)){
+      statusEl.textContent='⚠️ Seu navegador não suporta notificações.';
+      checkbox.disabled=true;
+      return;
+    }
+    if(enabled && Notification.permission==='granted'){
+      statusEl.textContent='✅ Notificações ativadas. Você será avisado sobre parcelas vencendo hoje ou atrasadas.';
+    } else if(enabled && Notification.permission!=='granted'){
+      statusEl.textContent='⚠️ Permissão não concedida pelo navegador. Ative novamente para solicitar.';
+    } else {
+      statusEl.textContent='Desativado.';
+    }
+  }
+
+  /**
+   * Liga/desliga as notificações de vencimento (solicita permissão se necessário).
+   */
+  async function toggleNotifications(checked){
+    const ok=await Notifications.setEnabled(checked);
+    if(checked && ok) toast('Notificações ativadas!','success');
+    if(checked && !ok){
+      // reverte o checkbox visualmente se a permissão foi negada
+      const checkbox=document.getElementById('notifications-toggle');
+      if(checkbox) checkbox.checked=false;
+    }
+    if(!checked) toast('Notificações desativadas.','info');
+    await _renderNotificationsStatus();
+  }
+
   async function init() {
     const {theme}=await Storage.getSettings();
     _applyTheme(theme);
@@ -142,8 +183,12 @@ const App = (() => {
         toggleHideValues();
       }
     });
+
+    // inicializa checagem de notificações (se já habilitado anteriormente)
+    await Notifications.init();
+
     await navigate('dashboard');
   }
 
-  return {init,navigate,toggleTheme,toggleHideValues,toggleSidebar,closeModal,toast};
+  return {init,navigate,toggleTheme,toggleHideValues,toggleSidebar,toggleNotifications,closeModal,toast};
 })();

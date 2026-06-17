@@ -91,6 +91,62 @@ const Reports = (() => {
 
     _renderChart(totalIn,totalOut,totalLoan,recovered,pendingVal);
     _renderForecast(filteredLoans, insts, today);
+    _renderRecoveryEvolution(filteredLoans, insts);
+  }
+
+  /**
+   * Evolução de quanto cada "quem realizou" já devolveu ao longo do tempo
+   * (item 3 da sugestão). Acumula os pagamentos de parcelas mês a mês.
+   */
+  let _evolutionChart = null;
+  function _renderRecoveryEvolution(filteredLoans, allInsts){
+    const ctx=document.getElementById('chart-evolution');
+    if(!ctx)return;
+    if(_evolutionChart){_evolutionChart.destroy();_evolutionChart=null;}
+
+    const loanIds=new Set(filteredLoans.map(l=>l.id));
+    const paidInsts=allInsts.filter(i=>loanIds.has(i.loanId) && i.status==='paid' && i.paidAt);
+
+    if(paidInsts.length===0){
+      const c=ctx.getContext('2d');
+      c.clearRect(0,0,ctx.width,ctx.height);
+      return;
+    }
+
+    // agrupa por AAAA-MM e acumula
+    const byMonth={};
+    for(const i of paidInsts){
+      const key=i.paidAt.slice(0,7);
+      byMonth[key]=(byMonth[key]||0)+Number(i.paidAmount||i.amount||0);
+    }
+    const months=Object.keys(byMonth).sort();
+    let acc=0;
+    const cumulative=months.map(m=>{ acc+=byMonth[m]; return acc; });
+
+    const isDark=document.body.classList.contains('dark');
+    const textColor=isDark?'#E2E8F0':'#1E293B';
+    const gridColor=isDark?'rgba(255,255,255,0.08)':'rgba(0,0,0,0.06)';
+
+    _evolutionChart=new Chart(ctx,{
+      type:'line',
+      data:{
+        labels:months.map(m=>{const d=new Date(m+'-01T00:00:00');return d.toLocaleDateString('pt-BR',{month:'short',year:'2-digit'});}),
+        datasets:[{
+          label:'Total Recuperado (acumulado)',
+          data:Utils.isHidden()?cumulative.map(()=>1):cumulative,
+          borderColor:'#10B981', backgroundColor:'#10B98133',
+          borderWidth:2, fill:true, tension:0.3,
+        }],
+      },
+      options:{
+        responsive:true, maintainAspectRatio:false,
+        plugins:{legend:{labels:{color:textColor}}, tooltip:{callbacks:{label:ctx=>' '+Utils.fmtMoney(cumulative[ctx.dataIndex])}}},
+        scales:{
+          x:{ticks:{color:textColor},grid:{color:gridColor}},
+          y:{ticks:{color:textColor,callback:v=>Utils.fmtMoney(v)},grid:{color:gridColor}},
+        },
+      },
+    });
   }
 
   /**

@@ -118,10 +118,47 @@ const Dashboard = (() => {
     container.innerHTML=alerts.map(a=>{const m=typeMap[a.type];return `<div class="alert-item ${m.cls}"><span class="alert-icon">${m.icon}</span><div class="alert-body"><span class="alert-title">${a.label}</span><span class="alert-meta">${m.txt} · ${new Date(a.date+'T00:00:00').toLocaleDateString('pt-BR')} · ${_fmt(a.amount)}</span></div></div>`;}).join('');
   }
 
+  /**
+   * Resumo de previsão de entradas (item 1 da sugestão): mostra quanto
+   * está previsto para retornar este mês e no próximo, com base nas
+   * parcelas pendentes/atrasadas de todos os empréstimos.
+   */
+  async function _renderForecastSummary() {
+    const container=document.getElementById('forecast-summary'); if(!container)return;
+    const insts=await Storage.getInstallments();
+    const today=new Date();
+    const todayStr=today.toISOString().slice(0,10);
+    const curKey=`${today.getFullYear()}-${String(today.getMonth()+1).padStart(2,'0')}`;
+    const nextDate=new Date(today.getFullYear(), today.getMonth()+1, 1);
+    const nextKey=`${nextDate.getFullYear()}-${String(nextDate.getMonth()+1).padStart(2,'0')}`;
+
+    const pending=insts.filter(i=>i.status!=='paid');
+    const curTotal=pending.filter(i=>i.dueDate.slice(0,7)===curKey).reduce((s,i)=>s+Number(i.amount||0),0);
+    const nextTotal=pending.filter(i=>i.dueDate.slice(0,7)===nextKey).reduce((s,i)=>s+Number(i.amount||0),0);
+    const overdueTotal=pending.filter(i=>i.dueDate<todayStr).reduce((s,i)=>s+Number(i.amount||0),0);
+
+    const curLabel=today.toLocaleDateString('pt-BR',{month:'long'});
+    const nextLabel=nextDate.toLocaleDateString('pt-BR',{month:'long'});
+
+    if(curTotal===0 && nextTotal===0 && overdueTotal===0){
+      container.innerHTML='';
+      return;
+    }
+
+    container.innerHTML=`<div class="card" style="margin-bottom:20px">
+      <div class="page-header" style="margin-bottom:12px"><h2 style="font-size:15px;font-weight:700;">📅 Previsão de Entradas</h2></div>
+      <div class="kpi-grid" style="margin-bottom:0">
+        ${overdueTotal>0?`<div class="kpi-card"><div class="kpi-label">Atrasado</div><div class="kpi-value text-danger">${_fmt(overdueTotal)}</div></div>`:''}
+        <div class="kpi-card"><div class="kpi-label" style="text-transform:capitalize">Previsto em ${curLabel}</div><div class="kpi-value text-primary">${_fmt(curTotal)}</div></div>
+        <div class="kpi-card"><div class="kpi-label" style="text-transform:capitalize">Previsto em ${nextLabel}</div><div class="kpi-value">${_fmt(nextTotal)}</div></div>
+      </div>
+    </div>`;
+  }
+
   async function render() {
     const kpis=await _calcKPIs();
     _renderKPIs(kpis);
-    await Promise.all([_chartBalanceByAccount(),_chartMonthly(),_chartLentVsRecovered(),_chartInstallmentsStatus(),_renderAlerts()]);
+    await Promise.all([_chartBalanceByAccount(),_chartMonthly(),_chartLentVsRecovered(),_chartInstallmentsStatus(),_renderAlerts(),_renderForecastSummary()]);
   }
 
   return { render };
